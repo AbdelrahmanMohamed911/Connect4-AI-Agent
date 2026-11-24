@@ -1,6 +1,6 @@
 import math
 from game_search.tree_node import Node
-from game_search.heuristic import heuristic
+from game_search.heuristic import heuristic, SCORE_WEIGHT
 
 class AlphaBetaSearch:
     def __init__(self, game, K, stats):
@@ -19,12 +19,14 @@ class AlphaBetaSearch:
     
         if self.game.is_terminal(state):
             # calculate the exact utility of the terminal state for the player
-            node.value = self.game.utility(state, player)
+            self.stats.leaves_evaluated += 1
+            node.value = SCORE_WEIGHT * self.game.utility(state, player)
             node.board = state.board
             return node.value, None
 
         if depth == self.K:
             # estimate the utility of the state using a heuristic function
+            self.stats.leaves_evaluated += 1
             node.value = heuristic(self.game, state, player)
             node.board = state.board
             return node.value, None
@@ -56,12 +58,14 @@ class AlphaBetaSearch:
 
         if self.game.is_terminal(state):
             # calculate the exact utility of the terminal state for the player
-            node.value = self.game.utility(state, player)
+            self.stats.leaves_evaluated += 1
+            node.value = SCORE_WEIGHT * self.game.utility(state, player)
             node.board = state.board
             return node.value, None
 
         if depth == self.K:
             # estimate the utility of the state using a heuristic function
+            self.stats.leaves_evaluated += 1
             node.value = heuristic(self.game, state, player)
             node.board = state.board
             return node.value, None
