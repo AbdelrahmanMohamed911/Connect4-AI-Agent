@@ -63,7 +63,7 @@ class Connect4App(tk.Tk):
         self.controls = ControlsBar(self, self.start_new_game)
         self.controls.grid(row=0, column=0, columnspan=2, sticky="ew", padx=pad, pady=(pad, 6))
 
-        outer, body = make_panel(self, "Board", "tk.Canvas")
+        outer, body = make_panel(self, "Board")
         outer.grid(row=1, column=0, sticky="nsew", padx=(pad, 6), pady=6)
         self.board = BoardView(body, ROWS, COLS, self.on_column_click)
         self.board.pack()
@@ -204,7 +204,7 @@ class Connect4App(tk.Tk):
 
     def _show_search(self, state, move, root, stats):
         self.stats.update_stats(stats, move)
-        self.tree.show(root, state, move)
+        self.tree.show(root, state, move, self.K)
         self.tree.set_text(format_tree(root, PREVIEW_TREE_DEPTH, move))
         if PRINT_TREE_TO_CONSOLE:
             print(f"\n=== Computer turn (K={self.K}) - chosen column {move} ===")

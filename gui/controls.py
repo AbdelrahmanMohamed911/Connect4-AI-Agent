@@ -4,7 +4,7 @@ from gui.theme import P, PLAYER_COLORS, FONT, FONT_BOLD, FONT_TITLE, FONT_SMALL,
 
 
 class ControlsBar(tk.Frame):
-    MIN_K, MAX_K, DEFAULT_K = 1, 7, 4
+    MIN_K, MAX_K, DEFAULT_K = 1, 10**6, 4
 
     def __init__(self, master, on_new_game):
         super().__init__(master, bg=P["panel"], highlightbackground=P["border"], highlightthickness=1)
@@ -27,11 +27,13 @@ class ControlsBar(tk.Frame):
         row = tk.Frame(self, bg=P["panel"])
         row.pack(fill="x", padx=14, pady=(2, 10))
         tk.Label(row, text="Depth K", font=FONT, fg=P["muted"], bg=P["panel"]).pack(side="left")
-        self._k = tk.IntVar(value=self.DEFAULT_K)
-        tk.Scale(row, from_=self.MIN_K, to=self.MAX_K, orient="horizontal", variable=self._k, showvalue=False,
-                 length=130, width=14, sliderlength=18, bg=P["muted"], troughcolor=P["button"], highlightthickness=0, bd=0,
-                 sliderrelief="flat", activebackground=P["accent"], fg=P["text"]).pack(side="left", padx=(8, 4))
-        tk.Label(row, textvariable=self._k, font=FONT_BOLD, fg=P["text"], bg=P["panel"], width=2).pack(side="left")
+        self._k = tk.StringVar(value=str(self.DEFAULT_K))
+        self._k_entry = tk.Spinbox(
+            row, from_=self.MIN_K, to=self.MAX_K, textvariable=self._k, width=5, font=FONT_BOLD,
+            justify="center", bg=P["bg"], fg=P["text"], insertbackground=P["text"],
+            buttonbackground=P["button"], relief="flat", highlightthickness=1,
+            highlightbackground=P["border"], highlightcolor=P["accent"])
+        self._k_entry.pack(side="left", padx=(8, 4))
 
         self._human = tk.StringVar(value="r")
         self._first = tk.StringVar(value="human")
@@ -46,7 +48,13 @@ class ControlsBar(tk.Frame):
                            highlightthickness=0, bd=0).pack(side="left")
 
     def get_k(self):
-        return self._k.get()
+        try:
+            k = int(self._k.get())
+        except ValueError:
+            k = self.DEFAULT_K
+        k = max(self.MIN_K, k)
+        self._k.set(str(k))          # show the value that is actually used
+        return k
 
     def human_color(self):
         """'r' or 'y' - the colour the human plays."""
