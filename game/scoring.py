@@ -1,4 +1,4 @@
-DIRS = [(0, 1), (1, 0), (1, 1), (1, -1)]   # horizontal, vertical, two diagonals
+from game.board_utils import DIRS, windows
 
 def new_fours(board, r, c, color):
     rows, cols = len(board), len(board[0])
@@ -22,11 +22,11 @@ def count_fours(board, color):
     # Full-board scan of every window of 4 for testing
     rows, cols = len(board), len(board[0])
     total = 0
-    for r in range(rows):
-        for c in range(cols):
-            for dr, dc in DIRS:
-                er, ec = r + 3 * dr, c + 3 * dc
-                if 0 <= er < rows and 0 <= ec < cols:
-                    if all(board[r + i * dr][c + i * dc] == color for i in range(4)):
-                        total += 1
+
+    for win in windows(rows, cols):
+        for r, c in win:
+            if board[r][c] != color:
+                break
+        else:
+            total += 1
     return total
