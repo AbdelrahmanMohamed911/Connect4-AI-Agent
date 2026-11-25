@@ -1,18 +1,10 @@
-"""Find the cells that belong to connect-fours (used only to highlight them)."""
-
+from game.board_utils import windows
 
 def find_fours(board, empty=" "):
-    """Return the set of (row, col) cells that are part of any four in a row."""
-    rows, cols = len(board), len(board[0])
+    # return a set of all the cells that are part of a completed four in the given board
     cells = set()
-    for r in range(rows):
-        for c in range(cols):
-            p = board[r][c]
-            if p == empty:
-                continue
-            for dr, dc in ((0, 1), (1, 0), (1, 1), (1, -1)):
-                er, ec = r + 3 * dr, c + 3 * dc
-                if 0 <= er < rows and 0 <= ec < cols and \
-                        all(board[r + i * dr][c + i * dc] == p for i in range(4)):
-                    cells.update((r + i * dr, c + i * dc) for i in range(4))
+    for w in windows(len(board), len(board[0])):
+        p = board[w[0][0]][w[0][1]]  # the player in the first cell of the window
+        if p != empty and all(board[r][c] == p for r, c in w):
+            cells.update(w)
     return cells

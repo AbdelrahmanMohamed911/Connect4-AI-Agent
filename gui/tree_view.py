@@ -8,22 +8,31 @@ from gui.theme import P, ON_COLOR, FONT_SMALL, FONT_MONO_SMALL
 LOCAL = "#a78bfa"   # best reply inside a zoomed branch that is NOT the chosen line
 
 
+# Draws the search tree the computer built, three levels at a time.
+# Click a node to zoom in; Back and Root undo the zooming.
 class TreeView(tk.Frame):
+    # layout numbers (in pixels)
     HEIGHT = 190
     Y = (24, 88, 160)         # y of focus node / level 1 / level 2
     R = 15                    # circle radius for the focus node and level 1
 
+    # Build the navigation row, the drawing canvas, the info line, the legend and the text preview.
     def __init__(self, master, cols):
         super().__init__(master, bg=P["panel"])
         self.cols = cols
+        # the root of the search tree, the board it started from, and the Game (rules)
         self._root = self._state = self._game = None
+        # search depth (only used for the breadcrumb text)
         self._k = None
         self._path = []       # nodes from the root down to the node being viewed
         self._steps = []      # path lengths before each zoom, so Back undoes one zoom
+        # counter that gives every drawn node its own tag
         self._tagn = 0
         self._pv = set()      # ids of the nodes on the chosen line (root -> best reply -> ...)
+        # disc colors of the two players (filled in by set_context)
         self._colors = {"human": P["slate"], "comp": P["slate"], "comp_key": "y"}
 
+        # ---- navigation row: Back, Root and the breadcrumb ----
         nav = tk.Frame(self, bg=P["panel"])
         nav.pack(fill="x", pady=(0, 4))
         self._back = self._nav_button(nav, "\u25c2 Back", self._go_back)
@@ -31,18 +40,23 @@ class TreeView(tk.Frame):
         self._crumb = tk.Label(nav, text="", font=FONT_MONO_SMALL, fg=P["muted"], bg=P["panel"], anchor="w")
         self._crumb.pack(side="left", fill="x", expand=True, padx=8)
 
+        # the drawing area; it redraws itself whenever it is resized
         self.canvas = tk.Canvas(self, height=self.HEIGHT, bg=P["panel"], highlightthickness=0)
         self.canvas.pack(fill="x")
         self.canvas.bind("<Configure>", lambda e: self._redraw())
+        # line under the drawing that shows details of the node under the mouse
         self.info = tk.Label(self, text="", font=FONT_MONO_SMALL, fg=P["muted"], bg=P["panel"], anchor="w")
         self.info.pack(fill="x", pady=(2, 0))
+        # color legend (filled in by set_context)
         self.legend = tk.Frame(self, bg=P["panel"])
         self.legend.pack(fill="x", pady=(2, 4))
+        # button that shows / hides the text preview
         self._toggle = tk.Button(self, text="\u25b8 Console output preview", font=FONT_SMALL, fg=P["muted"],
                                  bg=P["panel"], activebackground=P["panel"], activeforeground=P["text"],
                                  relief="flat", bd=0, anchor="w", cursor="hand2", highlightthickness=0,
                                  command=self._toggle_text)
         self._toggle.pack(fill="x")
+        # the text preview: a read-only text box with a scrollbar
         self._text_frame = tk.Frame(self, bg=P["panel"])
         self.text = tk.Text(self._text_frame, height=7, wrap="none", font=FONT_MONO_SMALL, bg=P["bg"],
                             fg="#c9cdd8", relief="flat", highlightthickness=0, state="disabled")
@@ -52,6 +66,7 @@ class TreeView(tk.Frame):
         self.text.pack(side="left", fill="both", expand=True)
         self._update_nav()
 
+    # Make one small flat button (Back / Root).
     def _nav_button(self, parent, text, command):
         b = tk.Button(parent, text=text, command=command, font=FONT_SMALL, bg=P["button"], fg=P["text"],
                       activebackground=P["button_hover"], activeforeground=P["text"],
@@ -61,6 +76,7 @@ class TreeView(tk.Frame):
         return b
 
     # ---- public ---------------------------------------------------------
+    # Give the view the Game and the players' colors (called on every new game), then rebuild the legend.
     def set_context(self, game, human_key, comp_key, human_color, comp_color):
         self._game = game
         self._colors = {"human": human_color, "comp": comp_color, "comp_key": comp_key}
@@ -73,6 +89,7 @@ class TreeView(tk.Frame):
             tk.Label(self.legend, text=label + "   ", fg=P["muted"], bg=P["panel"], font=FONT_SMALL).pack(side="left")
         tk.Label(self.legend, text="\u25cb pruned", fg=P["muted"], bg=P["panel"], font=FONT_SMALL).pack(side="left")
 
+    # Forget the current tree (used when a new game starts).
     def clear(self):
         self._root = None
         self._path, self._steps = [], []
@@ -81,10 +98,12 @@ class TreeView(tk.Frame):
         self._update_nav()
         self._redraw()
 
+    # Show a new search tree, starting at its root.
     def show(self, root, root_state, chosen_col, k=None):
         """Display a new search tree, starting at its root."""
         self._root, self._state, self._k = root, root_state, k
         self._path, self._steps = [root], []
+        # find the chosen line: start at the root and keep following the best child
         self._pv = {id(root)}
         n = root
         while n is not None and n.children:
@@ -95,6 +114,7 @@ class TreeView(tk.Frame):
         self._update_nav()
         self._redraw()
 
+    # Replace the text in the preview box (it is read-only, so unlock it first).
     def set_text(self, text):
         self.text.config(state="normal")
         self.text.delete("1.0", "end")
@@ -102,28 +122,33 @@ class TreeView(tk.Frame):
         self.text.config(state="disabled")
 
     # ---- navigation -----------------------------------------------------
+    # Zoom in: make the clicked node(s) the new top of the drawing.
     def _zoom(self, nodes):
         self._steps.append(len(self._path))
         self._path.extend(nodes)
         self._update_nav()
         self._redraw()
 
+    # Undo the last zoom.
     def _go_back(self):
         if self._steps:
             del self._path[self._steps.pop():]
             self._update_nav()
             self._redraw()
 
+    # Jump back to the root of the tree.
     def _go_root(self):
         if self._root is not None:
             self._path, self._steps = [self._root], []
             self._update_nav()
             self._redraw()
 
+    # Enable / disable Back and Root, and update the breadcrumb text (root > col 3 > ...).
     def _update_nav(self):
         zoomed = len(self._path) > 1
         for b in (self._back, self._home):
             b.config(state="normal" if zoomed else "disabled")
+        # no tree yet: show a hint instead
         if not self._path:
             self._crumb.config(text="")
             return
@@ -133,6 +158,7 @@ class TreeView(tk.Frame):
             crumb += f"   \u00b7   plies {d}\u2013{min(d + 2, self._k)} of K={self._k}"
         self._crumb.config(text=crumb)
 
+    # Needed to work out which columns were pruned.
     def _focus_state(self):
         """Board state at the node being viewed (replay the moves from the root)."""
         state = self._state
@@ -141,6 +167,7 @@ class TreeView(tk.Frame):
         return state
 
     # ---- drawing helpers ------------------------------------------------
+    # Show or hide the text preview.
     def _toggle_text(self):
         if self._text_frame.winfo_ismapped():
             self._text_frame.pack_forget()
@@ -149,6 +176,7 @@ class TreeView(tk.Frame):
             self._text_frame.pack(fill="x", pady=(2, 0))
             self._toggle.config(text="\u25be Console output preview")
 
+    # Node color from its value: computer's color if positive, human's if negative, grey if 0.
     def _fill(self, v):
         if v is None or v == 0:
             return P["slate"], "#ffffff"
@@ -156,11 +184,13 @@ class TreeView(tk.Frame):
         return ((self._colors["comp"], ON_COLOR[self._colors["comp_key"]]) if v > 0
                 else (self._colors["human"], ON_COLOR[other]))
 
+    # The child that gave this node its value (the move the search picked).
     @staticmethod
     def _best(node):
         """Child that decided this node's value (first child with an equal value)."""
         return next((g for g in node.children if g.value == node.value), None) if node else None
 
+    # Outline color: teal = chosen line, purple = best reply in a zoomed branch, none otherwise.
     def _hl(self, node, local):
         """Highlight colour: teal on the chosen line, purple for the best reply in a
         zoomed-in branch that is not the chosen line, '' (none) otherwise."""
@@ -168,10 +198,12 @@ class TreeView(tk.Frame):
             return P["accent"]
         return LOCAL if local else ""
 
+    # Make a unique tag so a circle and its label share the same mouse actions.
     def _tag(self):
         self._tagn += 1
         return f"n{self._tagn}"
 
+    # Add mouse actions to a drawn item: hover shows its details, click runs 'action' (if there is one).
     def _attach(self, tag, text, action=None, hint=""):
         c = self.canvas
         shown = text + (f" \u00b7 {hint}" if action and hint else "")
@@ -180,6 +212,7 @@ class TreeView(tk.Frame):
         if action:
             c.tag_bind(tag, "<Button-1>", lambda e: action())
 
+    # Build the hover text: path, MAX/MIN, value, alpha/beta window, leaf / pruned.
     def _describe(self, n, path):
         s = f"{path} \u00b7 {n.kind} \u00b7 v={fmt(n.value)} \u00b7 entry window [a={fmt(n.alpha)}, b={fmt(n.beta)}]"
         if not n.children:
@@ -188,39 +221,51 @@ class TreeView(tk.Frame):
             s += f" \u00b7 pruned {n.pruned} sibling(s)"
         return s
 
+    # Draw the tree for the node at the top. Order: lines first, then dots and circles on top of them.
     def _redraw(self):
         c = self.canvas
         c.delete("all")
         c.config(cursor="")
+        # canvas width (at least 520)
         W = max(c.winfo_width(), 520)
         if not self._path:
             c.create_text(W / 2, self.HEIGHT / 2, text="Play a move to see the computer's minimax tree",
                           fill=P["muted"], font=FONT_SMALL)
             return
+        # focus = the node at the top of the drawing
         focus = self._path[-1]
+        # board at the focus node (used to find pruned columns)
         fstate = self._focus_state() if self._game is not None else None
+        # margins; X(col) is the x position of a column
         left, right = 56, 14
         colw = (W - left - right) / self.cols
         X = lambda col: left + (col + 0.5) * colw
+        # spacing between the small dots under each node
         dx = min(10, colw / 8)
         mid = (self.cols - 1) / 2
         fx = (left + W - right) / 2
         y0, y1, y2 = self.Y
+        # the MAX / MIN labels on the left of each row
         kinds = [focus.kind, focus.children[0].kind if focus.children else "",
                  next((g.kind for n in focus.children for g in n.children), "")]
         for y, k in zip(self.Y, kinds):
             c.create_text(6, y + 4, text=k, anchor="w", fill=P["faint"], font=FONT_SMALL)
+        # the top node is a leaf: nothing below it
         if not focus.children:
             c.create_text(fx, 100, text="leaf node \u2014 nothing below it (heuristic or terminal value)",
                           fill=P["muted"], font=FONT_SMALL)
 
+        # best child of the top node (gets the highlight)
         pv1 = self._best(focus)
+        # things to draw later, on top of the lines
         dots, pruned1 = [], []
         # ---- edges (and collect what to draw on top) ----
+        # skipped columns are not in the tree: they are the last ones in game.actions()
         if focus.pruned and fstate is not None:
             for col in self._game.actions(fstate)[len(focus.children):]:
                 c.create_line(fx, y0 + self.R, X(col), y1 - 10, fill="#2a2e3a", dash=(2, 3))
                 pruned1.append(col)
+        # for each level-1 node: line from the top node, and lines to its level-2 dots
         for n1 in focus.children:
             x1 = X(n1.move)
             hl1 = self._hl(n1, n1 is pv1)
@@ -239,6 +284,7 @@ class TreeView(tk.Frame):
                     c.create_line(x1, y1 + self.R, x2, y2 - 5, fill="#2a2e3a", dash=(2, 3))
                     dots.append((x2, None, f"col {n1.move} \u2192 col {col} \u00b7 pruned (never expanded)", True, "", None))
         # ---- level 2 dots ----
+        # level-2 dots: pruned ones are hollow, the others are filled by value
         for x2, n2, path, pruned, on, zoom in dots:
             tag = self._tag()
             if pruned:
@@ -250,11 +296,13 @@ class TreeView(tk.Frame):
                 self._attach(tag, self._describe(n2, path), (lambda z=zoom: self._zoom(z)) if zoom else None,
                              "click to zoom in")
         # ---- level 1 nodes ----
+        # pruned level-1 nodes: hollow dashed circles
         for col in pruned1:
             tag, x1 = self._tag(), X(col)
             c.create_oval(x1 - 10, y1 - 10, x1 + 10, y1 + 10, outline=P["slate"], dash=(2, 2), tags=tag)
             c.create_text(x1, y1 + 26, text=f"col {col}", fill=P["faint"], font=FONT_SMALL)
             self._attach(tag, f"col {col} \u00b7 pruned (never expanded)")
+        # each level-1 circle with its value and column label
         for n1 in focus.children:
             x1 = X(n1.move)
             hl1 = self._hl(n1, n1 is pv1)
@@ -264,6 +312,7 @@ class TreeView(tk.Frame):
                           outline=hl1, width=3, tags=tag)
             c.create_text(x1, y1, text=fmt(n1.value), fill=t, font=("Segoe UI", 9, "bold"), tags=tag)
             lab = c.create_text(x1, y1 + 26, text=f"col {n1.move}", fill=P["muted"], font=FONT_SMALL)
+            # put a background behind the label so the lines don't cross the text
             bb = c.bbox(lab)
             bg = c.create_rectangle(bb[0] - 2, bb[1], bb[2] + 2, bb[3], fill=P["panel"], outline="")
             c.tag_raise(lab, bg)
